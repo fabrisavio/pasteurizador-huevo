@@ -20,21 +20,22 @@ al secador ◄── [regeneración, lado caliente] ◄────────�
 
 Todos los datos de entrada viven en `config/base.yaml`, cada uno con su fuente. Si cambia un caudal o una temperatura, se cambia ahí y el diseño se recalcula solo.
 
-## Resultados de la configuración base (v1.1.0)
+## Resultados de la configuración base (v1.2.0)
 
 | Elemento | Resultado | Lo gobierna |
 |---|---|---|
-| Regeneración | 15 placas de 0,15 m² (2,25 m²), 1 paso × 8 canales | Clara: necesita ε ≈ 0,55 contra ~0,3 de huevo y yema. Más pasos darían menos placas, pero la yema pasaría 1 bar |
-| Calentamiento | 47 placas (7,05 m²), 4 pasos × 6 canales | Yema: el U más bajo (483 W/m²K) y la que más calor pide. El agua caliente pierde 0,96 bar de 1 admitido; con 3 pasos serían 53 placas y 0,36 bar |
-| U en operación | Regeneración 339–504 W/m²K; calentamiento 483–660 W/m²K | Kumar (1984) para placa chevron de 45°; el ensuciamiento de diseño pone el 20–57 % de la resistencia |
+| Regeneración | 9 placas de 0,15 m² (1,35 m²), 1 paso × 5 canales | Solo yema y clara (el huevo entero va por el bypass). Con los canales mínimos la yema pasaría 1 bar: se agregan canales por paso |
+| Calentamiento | 53 placas (7,95 m²), 3 pasos × 9 canales | Yema: el U más bajo (447 W/m²K) y la que más calor pide. Con 4 pasos × 6 serían 47 placas, pero el agua (9,1 m³/h) pasaría 1 bar |
+| U en operación | Regeneración 388–570 W/m²K; calentamiento 447–578 W/m²K | Kumar (1984) para placa chevron de 45°; el ensuciamiento de diseño pone el 20–57 % de la resistencia |
 | Tubo de retención | DN50 (fijado), 66 m en horquillas: 11 tramos de 5,8 m y 10 curvas de 180°, en dos planos. Sube 2 % continuo: 1,3 m de desnivel. Envolvente 6,1 × 0,33 × 1,5 m. 130 L, Δp 0,09 bar | Clara: 4,96 min (la yema queda casi igual, con 3,5 min y más caudal) |
 | Aislación del tubo | Coquilla desmontable de 50 mm en tramos y curvas: pierde hasta 0,75 °C y 1,8 MWh/año | Con las curvas al aire: 1,0 °C, 2,3 MWh/año y 53 placas de calentamiento en vez de 47 |
-| CIP | Placas: 2,6 m³/h para Re ≥ 2150; tubo: 10,6 m³/h a 1,5 m/s | Manda el tubo |
-| Calor | 51,4 MWh/año | Huevo entero: 86 % del total |
+| CIP | Placas: 2,9 m³/h para Re ≥ 2150; tubo: 10,6 m³/h a 1,5 m/s | Manda el tubo |
+| Llegada al secador | Huevo entero 60,5 °C (bypass); yema 42,5 °C; clara 46,6 °C | La línea (2 min supuestos) le suma al huevo entero ~70 % del tratamiento legal; a yema y clara, 0,2 % |
+| Calor del pasteurizador | 112 MWh/año (antes 51) | Huevo entero: 93 %. Sube porque ya no se precalienta con su propio producto: es calor que deja de poner el secador (~96 MWh/año de vapor) |
 
 **Qué cambió de v0.5 a v1.** En v0.5 el U era un dato: 756 y 864 W/m²K, del pasteurizador de yema de Gut et al. (2003). Con la correlación y los datos que publica el propio paper, ese U no se reconstruye: sale 2,6 a 3,8 veces menor (`python correr.py --validar`). En v1 cada U sale de los dos coeficientes de película, la pared y el ensuciamiento, para cada producto y cada sección. Sin ensuciamiento, v1 pide las mismas 34 placas que v0.5: el U de v0.5 equivalía a un equipo limpio. Con el ensuciamiento de diseño que usa Gut (el de leche de Lalande et al., 1979) pide 62. Ese margen es la decisión más grande que queda abierta. Para volver al cálculo de v0.5 alcanza con `modelo_U: fijo` en la config.
 
-Como la regeneración se dimensiona para la clara, huevo y yema regeneran de más y llegan al secador a unos 31 °C (huevo entero) y 38 °C (yema) en lugar de 45 °C. Es aceptable y queda informado para el diseño del atomizador.
+**El huevo entero va caliente al secador (v1.2).** Sin sección de enfriamiento, la regeneración no ahorra energía a nivel de planta: pasa calor del producto que sale al que entra, y ese calor el secador lo vuelve a poner, a 2–3 veces el costo por kW (el aire sale a ~81 °C y se lleva ~40 % del calor, más el ventilador). Por eso el huevo entero, que es el 87 % de las horas, va por un bypass de la regeneración del lado crudo y llega al secador a la T del tubo (60,5 °C); el calentamiento le alcanza con agua a 61,5 °C (tope 63). Yema y clara siguen por la regeneración, con objetivo de 50 °C (antes 45): la línea al atomizador es directa y la espera corta, así que el criterio de espera se aflojó. La clara es la delicada: a 50 °C la línea le suma ~1 % del tratamiento y queda a 6,7 °C de donde empieza a espesar; riesgo moderado desde ~53 °C, alto desde ~55,5 °C. La regeneración queda en 9 placas y el calentamiento sube a 53 (más calor y más agua): el total es el mismo, 62. El ahorro neto (secador menos agua caliente) es del orden de 2–3,6 miles de USD/año.
 
 **El tubo en horquillas (v1.1).** Hasta v1.0 el tubo iba enrollado en espiral; a pedido de los tutores pasa a horquillas: tramos rectos unidos por curvas de 180°, que es la forma habitual. Tres cosas cambian. Primero, se pierde la ayuda de la hélice: en tubo recto la partícula más rápida va al doble de la media (contra 1,71 veces en la hélice), así que en el mismo DN40 el tubo se alarga de 97,5 a 114 m. Las curvas mezclan algo, pero no se cuenta: es el lado seguro. Segundo, CFIA pide que el tubo suba al menos 2 % continuo, curvas incluidas: el desnivel total no puede ser menor que 2 % del largo, se lo arme como se lo arme. Con 114 m serían 2,3 m. Para no gastar más altura que eso, los tramos alternan entre dos planos verticales y cada curva pasa de uno al otro: una hélice aplastada. (La espiral de v1.0 subía 1,6 %, menos de lo que pide CFIA.) Tercero, la aislación: con coquilla a lo largo, el tubo pierde más que con la camisa en bloque, y como el agua caliente trabaja cerca del tope de cada producto, eso cuesta placas de calentamiento. Con DN50 y las curvas también aisladas, la pérdida queda en 0,75 °C y el calentamiento vuelve a 47 placas; con las curvas al aire (5 % del largo, un cuarto de la pérdida) serían 53.
 
@@ -51,7 +52,7 @@ python -m venv .venv
 source .venv/Scripts/activate     # Windows (Git Bash). En Mac/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
 
-pytest                            # 100 tests, incluida la validación
+pytest                            # 104 tests, incluida la validación
 python correr.py                  # diseña con config/base.yaml → resultados/reporte.md
 python correr.py --validar        # compara con Gut et al. (2003)
 ```
@@ -101,6 +102,7 @@ correr.py                   punto de entrada
 | v0.5 | Clara a pH 9,3 con soda y 56,7 °C × 4,96 min (FSIS, Tabla III.A); aviso de espesamiento por producto; pH en el reporte. Cierre de v0 | Hecho (0.5.0) |
 | v1 | U por correlación de placa chevron (Kumar 1984; Martin 1996 de contraste) para cada producto y sección, arreglo de pasos elegido por Δp, Δp en placas, chequeo de CIP, chequeo del U de Gut | Hecho (1.0.0) |
 | v1.1 | Tubo en horquillas con subida de 2 % (CFIA) y curvas por Hooper (1981); coquilla con o sin las curvas; dimensiones para el plano; DN fijable; comparación de un producto contra el agua | Hecho (1.1.0) |
+| v1.2 | Bypass de la regeneración por producto (huevo entero), objetivos de 50 °C para yema y clara, tratamiento que suma la línea al secador, canales extra por paso cuando el Δp no da | Hecho (1.2.0) |
 | v2 | Perfil axial en las placas y letalidad acumulada (F) de placas más tubo | — |
 | Después | Sensibilidad (tornado → Sobol), optimización de costo anual, Monte Carlo | — |
 
@@ -118,6 +120,8 @@ correr.py                   punto de entrada
 - **Aislación:** lana mineral de 50 mm, k = 0,040 W/m·K, sala a 20 °C. Las curvas al aire pierden como caño pelado (h = 10 W/m²K, sin la película interna: lado seguro), con 50 mm sin aislar a cada lado de la curva para la abrazadera (solo si las curvas no se aíslan). En la camisa en bloque (solo espiral) se supone el aire interior a la T del producto.
 - **Dimensiones del bastidor:** las da el proveedor. Se toma de referencia un bastidor comercial con la misma placa (Alfa Laval M6: 0,92 × 0,32 m, 0,52–1,43 m de largo); el paquete de placas sí sale del modelo.
 - **Margen de control:** el control trabaja 0,5 °C sobre la T legal (supuesto: el doble de la histéresis mínima de la válvula de desvío).
+- **Línea al secador:** directa, 2 min de espera (supuesto, a confirmar con el diseño del secador). Lo que suma se mide con la z de la Salmonella de cada producto como sustituto del daño de calidad: no hay cinética de pérdida de funcionalidad.
+- **Bypass:** del lado crudo; el pasteurizado pasa por la regeneración sin nada del otro lado (no se modela su pequeña pérdida ahí). Cada recorrido necesita su verificación de tiempo de retención y su CIP.
 - **Δp del tubo con factor 1,4:** cubre la mayor diferencia de K de la yema entre la ecuación y la tabla de Gut et al. (2003).
 - **Letalidad solo en el tubo.** Las placas también matan; Gut encontró que suben el F de 3,5 a 5,5 min. Eso entra en v2.
 - **Reologías extrapoladas** a la temperatura de retención en los tres productos. El reporte lo avisa.

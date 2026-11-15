@@ -22,7 +22,12 @@ productos:
     pH: 7.6                             # informativo [cunningham1995pasteurization], p. 292
     T_holding_C: 60.0                   # safe harbor [fsis2026guideline], [rbn1994cap15]
     t_holding_min: 3.5
-    T_salida_C: 45                      # salida al secador; más frío se acepta (31/10)
+    T_salida_C: 45                      # solo si no usa el bypass (con bypass sale a la T del tubo)
+    # Bypass de la regeneración del lado crudo (decisión 15/11): el huevo entero va al
+    # secador a la T del tubo (~60,5 °C). Mandarlo caliente ahorra aire del secador, que
+    # cuesta 2–3 veces más por kW que el agua caliente, y el calentamiento le alcanza:
+    # sin regeneración pide agua a ~61,6 °C, con tope 63. Es el 87 % de las horas.
+    bypass_regeneracion: true
     T_max_agua_C: 63                    # tope de T de pared en calentamiento
     T_espesa_C: 56                      # empieza a subir la viscosidad; coagula a ~73 °C [froning2002manual], p. 3
     composicion:                        # fracción másica; balance del grupo, Tabla 2
@@ -44,7 +49,9 @@ productos:
     pH: 6.2                             # informativo [cunningham1995pasteurization], p. 292
     T_holding_C: 61.1                   # safe harbor [fsis2026guideline]
     t_holding_min: 3.5
-    T_salida_C: 45
+    # Pasa por la regeneración que pide la clara. Sin regeneración necesitaría agua a 64,3 °C
+    # (tope 64). Objetivo 50 °C como la clara: la yema no espesa hasta 65 °C.
+    T_salida_C: 50
     T_max_agua_C: 64
     T_espesa_C: 65                      # la viscosidad empieza a subir a 65 °C [froning2002manual], p. 3
     composicion:                        # yema comercial, USDA vía [froning2002manual], Tabla 1
@@ -73,7 +80,11 @@ productos:
     pH: 9.3
     T_holding_C: 56.7                   # [fsis2026guideline], Ap. III, Tabla III.A, pH 9,3 (5,7 log)
     t_holding_min: 4.96                 # misma tabla; [froning2002manual], Tabla 29, da 4,3 min para 5 log
-    T_salida_C: 45
+    # 50 °C (decisión 15/11, criterio de espera aflojado; antes 45). Con ~2 min de línea
+    # suma ~1 % del tratamiento legal y queda 6,7 °C debajo de donde empieza a espesar.
+    # Riesgo moderado desde ~53 °C, alto desde ~55,5 °C. Si la regeneración se ensucia,
+    # la clara sale más caliente: 50 °C deja ~5 °C de colchón.
+    T_salida_C: 50
     # A pH ~9 la clara admite calentarse hasta 59 °C sin problemas en un
     # intercambiador de placas; a 60 °C aparecen cambios que traban el equipo
     # [cunningham1995pasteurization], p. 296.
@@ -198,6 +209,11 @@ equipo:
     # tabla de [gut2003yolk] difieren 23–38 % sobre 48 °C. Se pide que entre con 1,4×.
     factor_seguridad_dp: 1.4
     v_CIP_min_m_s: 1.5                  # velocidad de limpieza en cañería [tamime2008cip]
+
+# Línea directa del pasteurizador al atomizador (sin tanque intermedio). Solo informa cuánto
+# tratamiento térmico suma la espera, con la z de cada producto como sustituto del daño.
+linea_secador:
+  tiempo_min: 2.0                       # supuesto: ~20 m de línea; a confirmar con el diseño del secador
 
 control:
   # El controlador apunta un poco arriba de la T legal: oscila unas décimas y

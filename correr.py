@@ -107,7 +107,8 @@ def main() -> int:
     for k in r.verificaciones:
         p, v, x = cfg.productos[k], r.en_diseno(k), t.productos[k]
         tubo = f"{v.T_calent_salida:.1f}→{cfg.T_operacion(p):.1f}"
-        print(f"  {k:4}{p.m*3600:>6.0f} {v.T_entrada:>6.1f} {v.T_regen_salida:>6.1f} {tubo:>11} "
+        regen = "bypass" if v.bypass else f"{v.T_regen_salida:.1f}"
+        print(f"  {k:4}{p.m*3600:>6.0f} {v.T_entrada:>6.1f} {regen:>6} {tubo:>11} "
               f"{v.T_salida:>8.1f} {v.T_agua_necesaria:>6.1f} {v.Q_calent_kW:>5.1f} kW "
               f"{x.t_rapida_min:>5.2f} min")
     print("  regen: sale de la regeneración · tubo: entra→sale (T legal + margen) · agua: T de entrada del agua caliente")

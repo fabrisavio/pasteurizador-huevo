@@ -100,6 +100,27 @@ def aislacion_md(r: Resultado) -> str:
     return "\n".join(s)
 
 
+def llegada_secador_md(r: Resultado) -> str:
+    """A qué T llega cada producto al atomizador y cuánto tratamiento suma la línea."""
+    cfg = r.cfg
+    s = ["\n### Llegada al secador\n"]
+    if cfg.t_linea_secador:
+        s.append(f"Línea directa, {cfg.t_linea_secador/60:.1f} min de espera (supuesto). Lo que suma "
+                 "la línea se mide como fracción del tratamiento legal, con la z de cada producto: "
+                 "t_línea·10^((T_secador − T_legal)/z)/t_legal. Para la inocuidad suma; lo que "
+                 "importa es el daño de calidad, que se aproxima con la misma z.\n")
+    filas = []
+    for k, p in cfg.productos.items():
+        v = r.en_diseno(k)
+        filas.append([k, "bypass" if v.bypass else "regeneración", v.T_salida,
+                      f"{v.tratamiento_linea:.1%}" if v.tratamiento_linea is not None else "—",
+                      p.T_espesa if p.T_espesa is not None else "—",
+                      (p.T_espesa - v.T_salida) if p.T_espesa is not None else "—"])
+    s.append(_tabla(["Producto", "Camino", "Al secador (°C)", "Suma la línea (del tratamiento legal)",
+                     "Empieza a espesar (°C)", "Margen (°C)"], filas))
+    return "\n".join(s) + "\n"
+
+
 def dimensiones_md(r: Resultado) -> str:
     """Las cotas para el plano: paquete de placas, bastidor de referencia y tubo."""
     cfg, eq = r.cfg, r.equipo
@@ -319,13 +340,15 @@ def markdown(r: Resultado, origen: str = "") -> str:
         p, v = cfg.productos[k], r.en_diseno(k)
         ph = f"{p.pH:.1f}" if p.pH is not None else "—"
         legal = f"{p.T_holding:.1f} °C × {p.t_holding/60:.2f} min"
-        filas.append([f"{k} ({p.nombre})", ph, legal, p.m * 3600, v.T_entrada, v.T_regen_salida,
+        filas.append([f"{k} ({p.nombre})", ph, legal, p.m * 3600, v.T_entrada,
+                      "bypass" if v.bypass else v.T_regen_salida,
                       v.T_calent_salida, cfg.T_operacion(p), v.T_salida])
     s.append(_tabla(["Producto", "pH", "Tratamiento legal", "Caudal (kg/h)", "Entra (°C)",
                      "Sale de regeneración (°C)", "Entra al tubo (°C)", "Sale del tubo (°C)",
                      "Al secador (°C)"], filas))
     s.append(f"\nEl control trabaja {cfg.margen_control:.1f} °C por encima de la T legal "
              "(margen de control); el tubo pierde lo que va de la entrada a la salida.\n")
+    s.append(llegada_secador_md(r))
 
     # Operación
     s.append("\n## Operación de cada producto en el equipo\n")

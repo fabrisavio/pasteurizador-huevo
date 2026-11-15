@@ -40,6 +40,9 @@ class Producto:
     T_espesa: float | None = None  # °C donde empieza a subir la viscosidad (aviso)
     # Rango de tasa de corte donde se midió la reología (aviso si en las placas se sale)
     gamma_rango: tuple[float, float] | None = None
+    # Bypass de la regeneración (lado crudo): el crudo va directo al calentamiento y el
+    # pasteurizado sale del tubo al secador sin enfriarse. T_salida no aplica.
+    bypass_regen: bool = False
 
     # Métodos: funciones que viven dentro de la ficha. p.termicas(60) da ρ, cp, k
     # del producto p a 60 °C sin tener que pasarle su composición cada vez.
@@ -84,6 +87,9 @@ class Config:
     T_CIP: float = 70.0           # °C
     bastidor: Bastidor = field(default_factory=lambda: Bastidor())  # para el plano
     DN_fijo: int | None = None    # None: el DN más chico que cumple el Δp
+    # Línea directa del pasteurizador al atomizador: tiempo de espera (s). Solo informa
+    # cuánto tratamiento térmico suma la línea; None si no se conoce.
+    t_linea_secador: float | None = None
 
     @property
     def con_correlacion(self) -> bool:
@@ -119,6 +125,7 @@ def _producto(clave: str, d: dict) -> Producto:
         pH=d.get("pH"),
         T_espesa=d.get("T_espesa_C"),
         gamma_rango=tuple(d["reologia_gamma_1_s"]) if "reologia_gamma_1_s" in d else None,
+        bypass_regen=bool(d.get("bypass_regeneracion", False)),
     )
 
 
@@ -239,4 +246,6 @@ def cargar(ruta: str | Path) -> Config:
             extremos_por_seccion=bas.get("placas_extremo_por_seccion", 2),
         ),
         DN_fijo=hold.get("DN_fijo"),
+        t_linea_secador=(c["linea_secador"]["tiempo_min"] * 60.0
+                         if c.get("linea_secador", {}).get("tiempo_min") is not None else None),
     )

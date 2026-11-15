@@ -169,7 +169,7 @@ def disenar_producto(p: Producto, cfg: Config, perdida_tubo: float,
     # y le entrega ese calor al crudo (frío), que sube por balance.
     # Es el mismo producto de los dos lados: con cp parecidos, el crudo sube
     # casi lo mismo que baja el pasteurizado.
-    if p.T_salida - p.T_entrada > ACERCAMIENTO_MIN_REGEN_C:
+    if not p.bypass_regen and p.T_salida - p.T_entrada > ACERCAMIENTO_MIN_REGEN_C:
         Q_regen = prod.C(T_op, p.T_salida) * (T_op - p.T_salida)
         T_r = temperatura_por_balance(prod, p.T_entrada, Q_regen)
         regen, arr_r = _ajustar_canales(
@@ -233,6 +233,7 @@ class OpcionArreglo:
     dp: dict[str, float]          # Pa, el peor lado de cada corriente (productos y agua)
     dp_max: float                 # Pa, el máximo admitido
     U: dict[str, float]           # W/(m²·K) de cada producto a sus T de diseño
+    cubre: bool = True            # el área instalada alcanza para todos con este arreglo
 
     @property
     def placas(self) -> int:
@@ -240,7 +241,7 @@ class OpcionArreglo:
 
     @property
     def factible(self) -> bool:
-        return max(self.dp.values()) <= self.dp_max
+        return max(self.dp.values()) <= self.dp_max and self.cubre
 
 
 def _placas(A: float, A_placa: float) -> int:
@@ -364,27 +365,54 @@ def _equipo_U_fijo(cfg, tubo, perdidas, opciones_ais, avisos) -> Equipo:
 
 
 def _opcion(cfg: Config, seccion: str, pasos: int, disenos: dict[str, DisenoProducto],
-            m_agua: float) -> OpcionArreglo:
-    """El equipo con P pasos en una sección: canales por paso y Δp de cada corriente."""
+            m_agua: float, canales: int | None = None) -> OpcionArreglo:
+    """El equipo con P pasos en una sección: canales por paso y Δp de cada corriente.
+
+    canales: si se da, se usan esos canales por paso en vez de los mínimos que
+    piden los productos (para bajar el Δp con más canales en paralelo).
+    """
     attr = "arreglo_regen" if seccion == "regeneración" else "arreglo_calent"
     pedidos = {k: getattr(d, attr).canales for k, d in disenos.items() if getattr(d, attr)}
     gobierna = max(pedidos, key=pedidos.get)
-    arr = pl.Arreglo(pasos, pedidos[gobierna])
+    arr = pl.Arreglo(pasos, canales or pedidos[gobierna])
     dp: dict[str, float] = {}
     U: dict[str, float] = {}
+    A_pedida = 0.0
     for k, d in disenos.items():
         p = cfg.productos[k]
         if seccion == "regeneración":
             if d.regen is None:
                 continue
-            det = detalle_regen(cfg, p, arr, d.regen)
+            sec = d.regen
+            det = detalle_regen(cfg, p, arr, sec)
             dp[k] = max(det.caliente.dp, det.fria.dp)
         else:
-            det = detalle_calent(cfg, p, m_agua, arr, d.calent)
+            sec = d.calent
+            det = detalle_calent(cfg, p, m_agua, arr, sec)
             dp[k] = det.fria.dp
             dp["agua"] = max(dp.get("agua", 0.0), det.caliente.dp)
         U[k] = det.U
-    return OpcionArreglo(seccion, arr, gobierna, dp, cfg.dp_max_placas, U)
+        # A·U = NTU·C_min no cambia con el arreglo: con otro U, el área es A·U/U_nuevo
+        A_pedida = max(A_pedida, sec.A * sec.U / det.U)
+    cubre = arr.placas * cfg.area_placa >= A_pedida * (1 - 1e-9)
+    return OpcionArreglo(seccion, arr, gobierna, dp, cfg.dp_max_placas, U, cubre)
+
+
+def _opcion_que_cumple(cfg: Config, seccion: str, pasos: int, disenos: dict[str, DisenoProducto],
+                       m_agua: float) -> OpcionArreglo:
+    """Con P pasos, los canales mínimos; si el Δp no da, se agregan canales por paso.
+
+    Más canales en paralelo bajan la velocidad y el Δp (en laminar, casi en
+    proporción). También bajan el U, pero suman área: se sigue hasta que cumplan
+    el Δp y el área, o hasta triplicar los canales (después no vale la pena).
+    """
+    op = _opcion(cfg, seccion, pasos, disenos, m_agua)
+    N0 = op.arreglo.canales
+    N = N0
+    while not op.factible and N < 3 * N0 + 2:
+        N += 1
+        op = _opcion(cfg, seccion, pasos, disenos, m_agua, N)
+    return op if op.factible else _opcion(cfg, seccion, pasos, disenos, m_agua)
 
 
 def _elegir(opciones: list[OpcionArreglo], avisos: list[str]) -> OpcionArreglo:
@@ -404,8 +432,8 @@ def _equipo_U_correlacion(cfg, tubo, perdidas, opciones_ais, avisos) -> Equipo:
                      for k, p in cfg.productos.items()}
                  for P in cfg.pasos_candidatos}
     m_agua = max(d.m_agua for d in next(iter(por_pasos.values())).values())
-    op_reg = [_opcion(cfg, "regeneración", P, d, m_agua) for P, d in por_pasos.items()]
-    op_cal = [_opcion(cfg, "calentamiento", P, d, m_agua) for P, d in por_pasos.items()]
+    op_reg = [_opcion_que_cumple(cfg, "regeneración", P, d, m_agua) for P, d in por_pasos.items()]
+    op_cal = [_opcion_que_cumple(cfg, "calentamiento", P, d, m_agua) for P, d in por_pasos.items()]
     reg, cal = _elegir(op_reg, avisos), _elegir(op_cal, avisos)
 
     # Lo que pide cada producto con los pasos elegidos (para el reporte)
@@ -425,7 +453,7 @@ def _equipo_U_correlacion(cfg, tubo, perdidas, opciones_ais, avisos) -> Equipo:
                    for k, p in cfg.productos.items()}
                for P in cfg.pasos_candidatos}
         m_w = max(d.m_agua for d in next(iter(d_P.values())).values())
-        ops_c = [_opcion(cfg, "calentamiento", P, d, m_w) for P, d in d_P.items()]
+        ops_c = [_opcion_que_cumple(cfg, "calentamiento", P, d, m_w) for P, d in d_P.items()]
         placas_por_aislacion[forma] = _elegir(ops_c, []).placas
 
     Q_CIP = {}
@@ -452,7 +480,7 @@ def _equipo_U_correlacion(cfg, tubo, perdidas, opciones_ais, avisos) -> Equipo:
 class Verificacion:
     clave: str
     T_entrada: float
-    regen: Seccion
+    regen: Seccion | None    # None si el producto va por el bypass
     calent: Seccion | None
     T_agua_necesaria: float  # °C a la entrada del calentamiento
     T_salida: float          # °C, producto hacia el secador
@@ -467,15 +495,22 @@ class Verificacion:
     det_regen: pl.CoeficienteU | None = None
     det_calent: pl.CoeficienteU | None = None
     U_contraste: dict[str, float] = field(default_factory=dict)
+    # Tratamiento térmico que suma la línea al secador, como fracción del legal
+    # (None si no se dio el tiempo de la línea)
+    tratamiento_linea: float | None = None
 
     @property
     def ok(self) -> bool:
         return self.calent is not None
 
     @property
+    def bypass(self) -> bool:
+        return self.regen is None
+
+    @property
     def T_regen_salida(self) -> float:
         """°C, crudo a la salida de la regeneración (entra al calentamiento)."""
-        return self.regen.Tf_out
+        return self.regen.Tf_out if self.regen else self.T_entrada
 
     @property
     def T_calent_salida(self) -> float:
@@ -496,9 +531,14 @@ def verificar_producto(p: Producto, eq: Equipo, cfg: Config,
     # Regeneración: la T de salida del tubo la fija el control, así que el lazo
     # se abre: entra caliente a T_op y frío a T_entrada, con el área instalada.
     # Como el área es la del producto que más pide, los demás regeneran de más.
-    regen = verificar_seccion("regeneración", prod, prod, T_op, T_in,
-                              eq.A_regen, U_regen(cfg, p, eq.arreglo_regen))
-    T_r, T_salida = regen.Tf_out, regen.Tc_out
+    # Con bypass (lado crudo): el crudo va directo al calentamiento y el
+    # pasteurizado pasa por la regeneración sin nadie del otro lado: sale a T_op.
+    if p.bypass_regen:
+        regen, T_r, T_salida = None, T_in, T_op
+    else:
+        regen = verificar_seccion("regeneración", prod, prod, T_op, T_in,
+                                  eq.A_regen, U_regen(cfg, p, eq.arreglo_regen))
+        T_r, T_salida = regen.Tf_out, regen.Tc_out
 
     # Calentamiento: con el caudal de agua fijo, ¿a qué T tiene que entrar el agua
     # para que el producto llegue a T_op + pérdida? Es lo que hace el
@@ -526,14 +566,14 @@ def verificar_producto(p: Producto, eq: Equipo, cfg: Config,
                 f"{p.clave} (entrada {T_in:.1f} °C): necesita agua a {T_w:.1f} °C, sobre el tope de {p.T_max_agua:.0f} °C"
             )
 
-    if T_salida > p.T_salida + 0.05:
+    if not p.bypass_regen and T_salida > p.T_salida + 0.05:
         alertas.append(f"{p.clave} (entrada {T_in:.1f} °C): sale a {T_salida:.1f} °C, sobre los {p.T_salida:.0f} °C pedidos")
 
     # Más frío que lo pedido se acepta, pero más frío = más viscoso: se avisa
     # si la consistencia sube más de 20 % respecto de la de diseño del secador.
     reo = p.reologia(T_salida)
     K_ref = p.reologia(p.T_salida).K
-    if reo.K > 1.2 * K_ref:
+    if not p.bypass_regen and reo.K > 1.2 * K_ref:
         avisos.append(
             f"{p.clave}: a {T_salida:.1f} °C su K es {reo.K/K_ref:.1f} veces el de "
             f"{p.T_salida:.0f} °C; revisar la atomización"
@@ -541,32 +581,52 @@ def verificar_producto(p: Producto, eq: Equipo, cfg: Config,
     det_r = det_c = None
     contraste: dict[str, float] = {}
     if cfg.con_correlacion:
-        det_r = detalle_regen(cfg, p, eq.arreglo_regen, regen)
+        if regen is not None:
+            det_r = detalle_regen(cfg, p, eq.arreglo_regen, regen)
         if calent is not None:
             det_c = detalle_calent(cfg, p, eq.m_agua, eq.arreglo_calent, calent)
         _revisar_placas(p, cfg, T_in, det_r, det_c, alertas, avisos)
         if cfg.correlacion_contraste:
-            contraste["regeneración"] = detalle_regen(cfg, p, eq.arreglo_regen, regen,
-                                                      cfg.correlacion_contraste).U
+            if regen is not None:
+                contraste["regeneración"] = detalle_regen(cfg, p, eq.arreglo_regen, regen,
+                                                          cfg.correlacion_contraste).U
             if calent is not None:
                 contraste["calentamiento"] = detalle_calent(
                     cfg, p, eq.m_agua, eq.arreglo_calent, calent, cfg.correlacion_contraste).U
+
+    # Línea al secador: lo que suma, a T_salida durante t_linea, medido como
+    # fracción del tratamiento legal con la z de la cinética del producto.
+    # Para la inocuidad suma (mata más); lo que interesa es el daño de calidad,
+    # que se aproxima con la misma z porque el par legal está en el borde del daño.
+    trat = None
+    if cfg.t_linea_secador:
+        trat = (cfg.t_linea_secador * 10 ** ((T_salida - p.T_holding) / p.cinetica.z_C)
+                / p.t_holding)
+        if p.T_espesa is not None and T_salida > p.T_espesa:
+            avisos.append(
+                f"{p.clave}: llega al secador a {T_salida:.1f} °C, sobre los {p.T_espesa:.1f} °C "
+                f"donde empieza a espesar; la línea ({cfg.t_linea_secador/60:.1f} min supuestos) "
+                f"suma {trat:.0%} del tratamiento legal"
+            )
 
     Q_cal = calent.Q / 1000 if calent else float("nan")
     return Verificacion(
         clave=p.clave, T_entrada=T_in, regen=regen, calent=calent,
         T_agua_necesaria=T_w, T_salida=T_salida,
-        Q_calent_kW=Q_cal, Q_regen_kW=regen.Q / 1000,
+        Q_calent_kW=Q_cal, Q_regen_kW=regen.Q / 1000 if regen else 0.0,
         E_calor_MWh_anio=Q_cal * p.horas_anio / 1000,  # kW·h/año → MWh/año
         K_salida=reo.K, n_salida=reo.n, alertas=alertas, avisos=avisos,
         det_regen=det_r, det_calent=det_c, U_contraste=contraste,
+        tratamiento_linea=trat,
     )
 
 
 def _revisar_placas(p: Producto, cfg: Config, T_in: float, det_r, det_c,
                     alertas: list[str], avisos: list[str]) -> None:
     """Δp de cada lado contra el máximo, y si la reología y la correlación valen ahí."""
-    lados = [("regeneración, lado frío", det_r.fria), ("regeneración, lado caliente", det_r.caliente)]
+    lados = []
+    if det_r is not None:
+        lados += [("regeneración, lado frío", det_r.fria), ("regeneración, lado caliente", det_r.caliente)]
     if det_c is not None:
         lados += [("calentamiento, producto", det_c.fria), ("calentamiento, agua", det_c.caliente)]
     for nombre, c in lados:
@@ -630,6 +690,12 @@ def correr(cfg: Config) -> Resultado:
         ]
     eq = disenar_equipo(cfg)
     avisos += eq.tubo.avisos + eq.avisos
+    for p in cfg.productos.values():
+        if p.bypass_regen:
+            avisos.append(
+                f"{p.clave}: bypass de la regeneración (lado crudo): entra al calentamiento a su T de "
+                f"entrada y sale del tubo directo al secador a {cfg.T_operacion(p):.1f} °C"
+            )
     alertas: list[str] = []
 
     verifs: dict[str, list[Verificacion]] = {}
