@@ -137,7 +137,7 @@ equipo:
 
   # Ensuciamiento por lado [m²·K/W]. Producto: los de leche de [lalande1979fouling] que usan
   # [gut2003yolk] para la yema; agua caliente: [marriott1971phe], también vía [gut2003yolk].
-  # Es la decisión que más mueve el área: sin ensuciamiento el equipo pasa de 62 a 34 placas.
+  # Es el supuesto que más mueve el área: sin ensuciamiento el equipo pasa de 62 a 36 placas.
   ensuciamiento_m2K_W:
     producto_regeneracion: 3.0e-4       # cada lado: en la regeneración hay producto de los dos lados
     producto_calentamiento: 9.0e-4
