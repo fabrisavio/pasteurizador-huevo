@@ -7,7 +7,7 @@ todo el código trabaja en SI y no hay que pensar en unidades.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
@@ -43,14 +43,23 @@ class Producto:
     # Bypass de la regeneración (lado crudo): el crudo va directo al calentamiento y el
     # pasteurizado sale del tubo al secador sin enfriarse. T_salida no aplica.
     bypass_regen: bool = False
+    # Multiplicadores de propiedades (v1.3, para la sensibilidad). En 1 no cambian nada:
+    # K multiplica la consistencia de la reología; cp y k, las de Choi–Okos.
+    factor_K: float = 1.0
+    factor_cp: float = 1.0
+    factor_k: float = 1.0
 
     # Métodos: funciones que viven dentro de la ficha. p.termicas(60) da ρ, cp, k
     # del producto p a 60 °C sin tener que pasarle su composición cada vez.
     def termicas(self, T: float) -> pr.Termicas:
-        return pr.termicas(self.modelo_termicas, self.composicion, T)
+        t = pr.termicas(self.modelo_termicas, self.composicion, T)
+        if self.factor_cp == 1.0 and self.factor_k == 1.0:
+            return t
+        return replace(t, cp=t.cp * self.factor_cp, k=t.k * self.factor_k)
 
     def reologia(self, T: float) -> pr.Reologia:
-        return pr.reologia(self.modelo_reologia, T)
+        r = pr.reologia(self.modelo_reologia, T)
+        return r if self.factor_K == 1.0 else replace(r, K=r.K * self.factor_K)
 
 
 @dataclass
@@ -126,6 +135,9 @@ def _producto(clave: str, d: dict) -> Producto:
         T_espesa=d.get("T_espesa_C"),
         gamma_rango=tuple(d["reologia_gamma_1_s"]) if "reologia_gamma_1_s" in d else None,
         bypass_regen=bool(d.get("bypass_regeneracion", False)),
+        factor_K=float(d.get("factores", {}).get("K", 1.0)),
+        factor_cp=float(d.get("factores", {}).get("cp", 1.0)),
+        factor_k=float(d.get("factores", {}).get("k", 1.0)),
     )
 
 

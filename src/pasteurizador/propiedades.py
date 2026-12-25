@@ -214,10 +214,44 @@ def _clara_uf_thapon_scalzo(T: float) -> Reologia:
     return Reologia(K=float(_MU_CP_30C * mu_rel / mu_30), n=1.0, avisos=avisos)
 
 
+# Atılgan y Unluturk (2008), Tabla 5: cilindros concéntricos a γ̇ bajos (8–53,7 s⁻¹;
+# yema 1–34 s⁻¹), muestras nativas (la clara sin concentrar). Huevo entero y clara
+# con su ajuste newtoniano (r² ≥ 0,986), yema con su ley de potencia. Es una
+# alternativa para la sensibilidad, no la reología de diseño: el producto de la
+# planta viene filtrado, bombeado y (la clara) concentrado.
+_ATILGAN = {
+    "HP": ((4.0, 25.0, 60.0), (0.037, 0.028, 0.021), (1.0, 1.0, 1.0)),
+    "YP": ((4.0, 25.0, 60.0), (1.013, 0.438, 0.284), (0.9324, 0.897, 0.8777)),
+    "CP": ((4.0, 25.0, 55.6), (0.028, 0.020, 0.017), (1.0, 1.0, 1.0)),
+}
+
+
+def _atilgan(clave: str):
+    """ln K y n interpolados en T; fuera de la tabla, recta del tramo más cercano."""
+    T_tab, K_tab, n_tab = (np.array(x) for x in _ATILGAN[clave])
+    lnK = np.log(K_tab)
+
+    def f(T: float) -> Reologia:
+        avisos = []
+        if T_tab[0] <= T <= T_tab[-1]:
+            return Reologia(K=float(np.exp(np.interp(T, T_tab, lnK))),
+                            n=float(np.interp(T, T_tab, n_tab)))
+        avisos.append(f"{clave}: reología de Atılgan extrapolada a {T:.1f} °C "
+                      f"(medida entre {T_tab[0]:g} y {T_tab[-1]:g} °C)")
+        i0, i1 = (0, 1) if T < T_tab[0] else (-2, -1)
+        x = (T - T_tab[i0]) / (T_tab[i1] - T_tab[i0])
+        return Reologia(K=float(np.exp(lnK[i0] + x * (lnK[i1] - lnK[i0]))),
+                        n=float(n_tab[i0] + x * (n_tab[i1] - n_tab[i0])), avisos=avisos)
+    return f
+
+
 _REOLOGIAS = {
     "leon_munguia_huevo_entero": _leon_munguia_huevo_entero,
     "gut2003_yema": _gut2003_yema,
     "clara_uf_thapon_scalzo": _clara_uf_thapon_scalzo,
+    "atilgan2008_huevo_entero": _atilgan("HP"),
+    "atilgan2008_yema": _atilgan("YP"),
+    "atilgan2008_clara": _atilgan("CP"),
     # Para comparar un producto contra el agua (se define más abajo; el
     # diccionario se consulta recién cuando se llama a reologia()).
     "agua": lambda T: agua_reologia(T),

@@ -1,0 +1,100 @@
+# Sensibilidad (v1.3): parámetros inciertos, con su rango y de dónde sale.
+# Cada valor multiplica el de config/base.yaml (salvo la correlación, que se cambia).
+# Las decisiones de diseño (DN, Δp máximo, ΔT del agua, aislación) no van acá:
+# son variables de la optimización.
+#
+# quiebre_hasta: con el equipo base ya construido, se busca entre 1 y este factor
+# el primero que hace fallar algo (tope de agua, Δp, T al secador, largo del tubo).
+
+parametros:
+  Rf_calent:
+    nombre: Ensuciamiento del producto, calentamiento
+    bajo: 0.5
+    alto: 1.5
+    fuente: "Supuesto ±50 % sobre los valores de leche de [lalande1979fouling] que usa [gut2003yolk]: el ensuciamiento crece con el tiempo de corrida"
+    quiebre_hasta: 4.0
+
+  Rf_regen:
+    nombre: Ensuciamiento del producto, regeneración
+    bajo: 0.5
+    alto: 1.5
+    fuente: "Supuesto ±50 % sobre [lalande1979fouling]"
+    quiebre_hasta: 4.0
+
+  Rf_agua:
+    nombre: Ensuciamiento del agua caliente
+    bajo: 0.5
+    alto: 1.26
+    fuente: "[marriott1971phe]: agua blanda 1,7e-5 y dura 4,3e-5 m²K/W, contra 3,4e-5 de base"
+
+  K_HP:
+    nombre: Viscosidad del huevo entero × factor (en todo el rango de T)
+    tornado: false
+    bajo: 1.0
+    alto: 8.0
+    fuente: "[atilgan2008leps], Tabla 5: 37, 28 y 21 mPa·s a 4, 25 y 60 °C, entre 5,6 y 7,8 veces [leonmunguia_tesis]"
+    quiebre_hasta: 20.0
+
+  K_YP:
+    nombre: Viscosidad de la yema × factor (en todo el rango de T)
+    tornado: false
+    bajo: 0.6
+    alto: 2.7
+    fuente: "[atilgan2008leps], Tabla 5: K entre 0,6 (4 °C) y 2,7 (60 °C) veces el de [gut2003yolk]"
+    quiebre_hasta: 5.0
+
+  K_CP:
+    nombre: Viscosidad de la clara × factor (en todo el rango de T)
+    tornado: false
+    bajo: 1.0
+    alto: 3.0
+    fuente: "[atilgan2008leps], Tabla 5: clara nativa entre 1,6 (4 °C) y 3,0 (55,6 °C) veces el modelo"
+    quiebre_hasta: 20.0
+
+  reologia_YP:
+    nombre: "Reología de la yema (Gut → Atılgan)"
+    bajo: gut2003_yema
+    alto: atilgan2008_yema
+    fuente: "[atilgan2008leps], Tabla 5, ley de potencia: K 1,013 / 0,438 / 0,284 Pa·sⁿ y n 0,93 / 0,90 / 0,88 a 4 / 25 / 60 °C"
+
+  reologia_HP:
+    nombre: "Reología del huevo entero (León Munguía → Atılgan)"
+    bajo: leon_munguia_huevo_entero
+    alto: atilgan2008_huevo_entero
+    fuente: "[atilgan2008leps], Tabla 5, ajuste newtoniano: 37 / 28 / 21 mPa·s a 4 / 25 / 60 °C"
+
+  reologia_CP:
+    nombre: "Reología de la clara (Thapon–Scalzo → Atılgan)"
+    bajo: clara_uf_thapon_scalzo
+    alto: atilgan2008_clara
+    fuente: "[atilgan2008leps], Tabla 5, ajuste newtoniano de clara nativa: 28 / 20 / 17 mPa·s a 4 / 25 / 55,6 °C"
+
+  cp:
+    nombre: Calor específico (los tres)
+    bajo: 0.83
+    alto: 1.10
+    fuente: "Bajo: yema medida por [gut2003yolk], ~17 % menos que [choi1986thermal]; alto: supuesto +10 %"
+    quiebre_hasta: 1.5
+
+  k:
+    nombre: Conductividad térmica (los tres)
+    bajo: 0.9
+    alto: 1.1
+    fuente: "Supuesto ±10 % sobre [choi1986thermal]"
+
+  caudal:
+    nombre: Caudal de los tres productos
+    bajo: 0.9
+    alto: 1.1
+    fuente: "Supuesto ±10 % sobre el balance de masa (RESUMEN.xlsx)"
+    quiebre_hasta: 1.5
+    # El tubo se dimensiona justo al caudal de diseño: la bomba de tiempo se precinta
+    # a ese caudal máximo (CFIA), así que más caudal no es una falla posible del tubo.
+    # El quiebre mira solo las placas.
+    quiebre_con_tubo: false
+
+  correlacion:
+    nombre: "Correlación de placa (Kumar → Martin)"
+    bajo: kumar
+    alto: martin
+    fuente: "[kumar1984phe] de base; [martin1996chevron] como alternativa"

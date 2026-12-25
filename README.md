@@ -43,6 +43,31 @@ Todos los datos de entrada viven en `config/base.yaml`, cada uno con su fuente. 
 
 **Validación.** El mismo código reproduce el pasteurizador de yema publicado por Gut et al. (2003), Tabla 7, con diferencias de 0,02 °C o menos en las cinco temperaturas que reporta el paper: la yema a la salida de la regeneración (T2), del calentamiento (T3), del tubo de retención (T4), de la regeneración del lado pasteurizado (T5) y del enfriamiento (T6). Tolerancia: 0,5 °C. Eso valida balances, propiedades y encadenamiento. Las correlaciones de placa se controlan contra valores de referencia (constantes de Kumar y Martin), y el U de Gut no se usa porque no sale de sus propios datos. `python correr.py --validar` muestra las dos tablas.
 
+## Sensibilidad (v1.3)
+
+¿Qué supuesto mueve más el diseño? Cada parámetro incierto va a los extremos de su rango, de a uno, con el resto en la base. Los rangos salen de la literatura y están en `config/sensibilidad.yaml`, cada uno con su fuente. Las decisiones de diseño (DN, Δp máximo, ΔT del agua, aislación) no entran: esas son de la optimización.
+
+![Tornado del área de calentamiento](docs/img/tornado.png)
+
+**El ensuciamiento manda.** Con ±50 % el equipo va de 50 a 72 placas: en el calentamiento de la yema, que fija el área, es el 42 % de la resistencia. Le siguen el cp y el caudal, que mueven el calor a transferir (Q = ṁ·cp·ΔT), y la correlación: con Martin harían falta 8 placas menos, así que Kumar es la opción conservadora.
+
+**La reología casi no mueve el área, aunque es lo más incierto.** Con los datos de Atılgan y Unluturk (2008), el huevo entero sería entre 5,6 y 7,8 veces más viscoso que en el modelo y la clara hasta 3 veces, y el equipo no cambia. La razón está en el régimen: la yema, que gobierna el calentamiento, va a Re ≈ 3. En ese tramo de Kumar, Nu ∝ Re^0,349·Pr^(1/3), y la viscosidad entra en Re y en Pr con exponentes opuestos que casi se cancelan: h ∝ μ^−0,016. Con el doble de viscosidad, el h de la yema baja 1 % y el Δp se duplica. La viscosidad pega en la hidráulica, no en la transferencia. La conductividad sí queda: h ∝ k^(2/3), y por eso k ±10 % mueve el área entre 3 y 4 %.
+
+**Cuánto aguanta el equipo construido.** Con las 62 placas y los 66 m ya instalados, el factor sobre el valor de diseño a partir del cual algo deja de cumplir:
+
+| Supuesto | Aguanta hasta | Qué falla primero |
+|---|---|---|
+| Viscosidad de la yema, pareja en todo el rango de T | ×1,25 | Δp de la regeneración, lado frío, pasa 1 bar |
+| Ensuciamiento del producto en el calentamiento | ×1,29 | la yema necesita agua sobre su tope de 64 °C |
+| cp de los tres productos | ×1,12 | tope de agua de la yema |
+| Caudal de los tres productos (solo placas) | ×1,12 | tope de agua de la yema |
+| Ensuciamiento del producto en la regeneración | ×3,7 | la clara llega al secador sobre 50 °C |
+| Viscosidad del huevo entero o de la clara | más de ×20 | nada |
+
+El punto débil es la yema: el tope de agua le deja 0,54 °C de margen y la regeneración está a 0,2 bar del límite de Δp. Pero los desvíos conocidos van para el lado seguro. La reología medida por Atılgan es más viscosa que la de Gut en caliente y menos en frío, y el Δp se hace del lado frío: con ella el equipo cumple. Y el cp que mide Gut para la yema es 17 % más bajo que el de Choi–Okos. El tubo, en cambio, no tiene margen de caudal a propósito: se dimensiona al caudal máximo de la bomba de tiempo, que se precinta (CFIA).
+
+Cada corrida del modelo tarda ~0,1 s: el tornado y los quiebres salen en unos 2 s, así que no hace falta un modelo sustituto.
+
 ## Cómo correrlo
 
 Requiere Python 3.10 o superior.
@@ -52,9 +77,10 @@ python -m venv .venv
 source .venv/Scripts/activate     # Windows (Git Bash). En Mac/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
 
-pytest                            # 104 tests, incluida la validación
+pytest                            # 120 tests, incluida la validación
 python correr.py                  # diseña con config/base.yaml → resultados/reporte.md
 python correr.py --validar        # compara con Gut et al. (2003)
+python correr.py --sensibilidad   # tornado y quiebres → resultados/sensibilidad.md y tornado.png
 ```
 
 Para probar otro caso (otro caudal, otro largo de tramo, otro DN, el tubo en espiral…), copiá la configuración base, editá la copia y corré esa:
@@ -72,8 +98,9 @@ El reporte separa **alertas** (algo no cumple: hay que actuar) de **avisos** (su
 config/
   base.yaml                 inputs del diseño, con fuentes
   validacion_gut2003.yaml   caso publicado para validar
+  sensibilidad.yaml         rangos de los supuestos inciertos, con fuentes
 src/pasteurizador/
-  propiedades.py            Choi–Okos (térmicas), reología medida por producto, agua IAPWS-IF97
+  propiedades.py            Choi–Okos (térmicas), reología medida por producto (y Atılgan como alternativa), agua IAPWS-IF97
   cinetica.py               modelo D–z: logaritmos logrados
   holding.py                tubo de retención: Metzner–Reed, partícula más rápida, horquillas o espiral, elección de DN
   aislacion.py              pérdida de calor del tubo: coquilla (con o sin las curvas) o camisa en bloque
@@ -82,9 +109,11 @@ src/pasteurizador/
   placas.py                 placa chevron: h (Kumar, Martin), Δp de canales y puertos, U, caudal de CIP
   pasteurizador.py          las dos pasadas: diseño por producto, equipo único, verificación
   validacion.py             encadena las secciones del caso de Gut
+  sensibilidad.py           tornado (rediseño) y puntos de quiebre (equipo construido)
   reporte.py                reporte en Markdown y tablas CSV
-tests/                      balances, límites físicos, validación
+tests/                      balances, límites físicos, validación, sensibilidad
 docs/
+  img/tornado.png           figura de la sensibilidad
   pseudocodigo.md           el diseño del modelo, paso a paso
   justificacion_clara.tex   por qué la clara va a pH 9,3 con soda, listo para el informe
   fuentes.bib               todas las fuentes, listas para LaTeX
@@ -103,8 +132,10 @@ correr.py                   punto de entrada
 | v1 | U por correlación de placa chevron (Kumar 1984; Martin 1996 de contraste) para cada producto y sección, arreglo de pasos elegido por Δp, Δp en placas, chequeo de CIP, chequeo del U de Gut | Hecho (1.0.0) |
 | v1.1 | Tubo en horquillas con subida de 2 % (CFIA) y curvas por Hooper (1981); coquilla con o sin las curvas; dimensiones para el plano; DN fijable; comparación de un producto contra el agua | Hecho (1.1.0) |
 | v1.2 | Bypass de la regeneración por producto (huevo entero), objetivos de 50 °C para yema y clara, tratamiento que suma la línea al secador, canales extra por paso cuando el Δp no da | Hecho (1.2.0) |
+| v1.3 | Sensibilidad: tornado de 10 supuestos con rangos de literatura, puntos de quiebre del equipo construido, reología de Atılgan como alternativa, multiplicadores de propiedades en la config | Hecho (1.3.0) |
+| Siguiente | Optimización del costo anual (placas, agua, aislación, DN) | — |
 | v2 | Perfil axial en las placas y letalidad acumulada (F) de placas más tubo | — |
-| Después | Sensibilidad (tornado → Sobol), optimización de costo anual, Monte Carlo | — |
+| Después | Sensibilidad global (Sobol) y Monte Carlo, si la optimización lo pide | — |
 
 ## Supuestos y límites
 
@@ -127,11 +158,12 @@ correr.py                   punto de entrada
 - **Reologías extrapoladas** a la temperatura de retención en los tres productos. El reporte lo avisa.
 - **Espesamiento:** huevo entero (desde 56 °C) y clara a pH 9 (desde 56,7 °C) pasan por el tubo arriba de la T donde empiezan a espesar. Las reologías medidas no llegan ahí: el Δp real del tubo puede ser algo mayor. El reporte lo avisa.
 - **Clara a pH 9,3:** la forma de la viscosidad con T es la de Scalzo para clara a pH 7; se supone igual a pH 9,3. El sodio de la soda (~0,4 g/kg) no se agrega a la composición de Choi–Okos.
+- **Sensibilidad de a un parámetro:** el tornado no ve interacciones entre supuestos (eso es lo que haría Sobol). Los factores de viscosidad de los quiebres son parejos en T; la alternativa de Atılgan, en cambio, sigue su propia variación con T. Sus muestras son nativas y se midieron a γ̇ bajos: es una cota, no la reología de diseño.
 - **Desvíos del RBN declarados:** la clara se pasteuriza a 56,7 °C × 4,96 min y no a 60 °C × 3,5 min (15.2.11), y lleva soda, que no está en la lista de aditivos para huevo. La justificación está en `docs/justificacion_clara.tex`.
 
 ## Fuentes
 
-Las claves entre corchetes en `config/base.yaml` remiten a `docs/fuentes.bib`. Las principales: FSIS (2026) y el Reglamento Bromatológico Nacional para los pares T–t; Choi y Okos (1986) para propiedades térmicas; Kumar (1984) vía Kakaç et al. (2012) y Martin (1996) para las placas, con Delplace y Leuliet (1995) vía Gut et al. (2003) para los fluidos ley de potencia; Galiński et al. (2025) para el Δp de puertos y el CIP; Gut et al. (2003), León Munguía, Thapon y Scalzo et al. (1970) para reología; Metzner y Reed (1955) para el tubo; Ruthven (1971), Trivedi y Vasudeva (1974) y Gutierrez et al. (2010) para la partícula más rápida en la hélice; Hooper (1981) para las curvas y el catálogo DIN de Alfa Laval para sus radios; FSIS (2026, Tabla III.A) y el manual AEB para la clara a pH 9,3; Health Canada (2013), 21 CFR 184.1763 y el Codex GSFA para la soda como regulador de pH; CFIA para la operación del tubo de retención (bomba de tiempo, válvula de desvío, aislación desmontable, subida de 2 %).
+Las claves entre corchetes en `config/base.yaml` remiten a `docs/fuentes.bib`. Las principales: FSIS (2026) y el Reglamento Bromatológico Nacional para los pares T–t; Choi y Okos (1986) para propiedades térmicas; Kumar (1984) vía Kakaç et al. (2012) y Martin (1996) para las placas, con Delplace y Leuliet (1995) vía Gut et al. (2003) para los fluidos ley de potencia; Galiński et al. (2025) para el Δp de puertos y el CIP; Gut et al. (2003), León Munguía, Thapon y Scalzo et al. (1970) para reología, con Atılgan y Unluturk (2008) como alternativa en la sensibilidad; Metzner y Reed (1955) para el tubo; Ruthven (1971), Trivedi y Vasudeva (1974) y Gutierrez et al. (2010) para la partícula más rápida en la hélice; Hooper (1981) para las curvas y el catálogo DIN de Alfa Laval para sus radios; FSIS (2026, Tabla III.A) y el manual AEB para la clara a pH 9,3; Health Canada (2013), 21 CFR 184.1763 y el Codex GSFA para la soda como regulador de pH; CFIA para la operación del tubo de retención (bomba de tiempo, válvula de desvío, aislación desmontable, subida de 2 %).
 
 ---
 

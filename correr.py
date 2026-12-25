@@ -3,13 +3,14 @@
     python correr.py                         # diseña con config/base.yaml
     python correr.py config/mi_caso.yaml     # diseña con otra config (copia de base.yaml)
     python correr.py --validar               # reproduce el caso de Gut et al. (2003)
+    python correr.py --sensibilidad          # tornado y puntos de quiebre (config/sensibilidad.yaml)
 """
 
 import argparse
 import sys
 from pathlib import Path
 
-from pasteurizador import __version__, config, reporte
+from pasteurizador import __version__, config, reporte, sensibilidad
 from pasteurizador.pasteurizador import correr
 from pasteurizador.validacion import chequear_U_gut, tabla_chequeo_U, validar
 
@@ -27,12 +28,34 @@ def _sin_config(ruta: Path) -> int:
     return 2  # código de salida distinto de 0 = algo salió mal
 
 
+def _sensibilidad(cfg, ruta_param: Path, salida: Path) -> int:
+    params = sensibilidad.cargar(ruta_param)
+    base, eq, filas = sensibilidad.tornado(cfg, params)
+    qs = sensibilidad.quiebres(cfg, eq, params)
+    ruta = sensibilidad.escribir(base, filas, qs, salida)
+    print(f"Pasteurizador v{__version__} · sensibilidad ({ruta_param.name})\n")
+    print(f"Base: {base.placas} placas, calentamiento {base.A_calent:.2f} m²\n")
+    print("TORNADO (área de calentamiento en m², placas; equipo base cumple bajo/alto)")
+    for f in filas:
+        print(f"  {f.param.nombre:52.52} {f.bajo.A_calent:5.2f} – {f.alto.A_calent:5.2f} m²  "
+              f"{f.bajo.placas:3d} – {f.alto.placas:3d}  "
+              f"{'sí' if f.fijo_bajo.cumple else 'no'}/{'sí' if f.fijo_alto.cumple else 'no'}")
+    print("\nQUIEBRES (equipo base construido)")
+    for q in qs:
+        cuanto = f"aguanta más de ×{q.param.quiebre_hasta:g}" if q.factor is None else f"falla en ×{q.factor:.2f}: {q.motivo}"
+        print(f"  {q.param.nombre:52.52} {cuanto}")
+    print(f"\nReporte: {ruta}  ·  figura: {ruta.parent / 'tornado.png'}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Modelo paramétrico del pasteurizador")
     ap.add_argument("config", nargs="?", default=RAIZ / "config" / "base.yaml",
                     help="archivo YAML de diseño (por defecto config/base.yaml)")
     ap.add_argument("--validar", action="store_true", help="corre la validación contra Gut 2003")
     ap.add_argument("--salida", default=RAIZ / "resultados", help="carpeta de resultados")
+    ap.add_argument("--sensibilidad", nargs="?", const=RAIZ / "config" / "sensibilidad.yaml",
+                    help="corre la sensibilidad con estos rangos (por defecto config/sensibilidad.yaml)")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # Git Bash en Windows no siempre usa UTF-8
 
@@ -58,6 +81,9 @@ def main() -> int:
     except config.ConfigInvalida as e:
         print(e)
         return 2
+
+    if args.sensibilidad:
+        return _sensibilidad(cfg, Path(args.sensibilidad), Path(args.salida))
 
     r = correr(cfg)
     ruta = reporte.escribir(r, args.salida, origen=ruta_cfg.name)
