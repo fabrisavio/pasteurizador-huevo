@@ -1,0 +1,48 @@
+# Optimización (v1.4): restricciones, costos y decisiones que se recorren.
+# Cada combinación de "decisiones" se diseña y se verifica con config/base.yaml.
+
+# Restricción de operabilidad: cuánto le tiene que quedar al agua hasta su tope, en
+# todo el rango de entrada. Cubre ~10 % de caudal o ~20 % de ensuciamiento de más,
+# y el ruido del lazo de agua (algunas décimas). Ver README, «Optimización».
+margen_min_agua_C: 0.5
+
+# Precio de reposición de una placa M6 de AISI 316, 0,5 mm, con junta EPDM pegada
+# [alfalavalm6_zoro]. Es el costo marginal de una placa más; el bastidor no cambia.
+precio_placa_USD: 114
+
+# Bomba de refuerzo sanitaria + controlador de presión diferencial enclavado (PMO).
+costo_refuerzo_USD: 4000             # supuesto, a cotizar; el resultado no depende de él (ver README)
+
+# Costo anual = inversión × factor de recuperación del capital + electricidad.
+tasa_anual: 0.10                     # supuesto
+vida_anios: 10                       # supuesto
+eficiencia_bombas: 0.5               # supuesto: bomba y motor
+precio_electricidad_USD_kWh: 0.12    # orden de magnitud: la energía de la GC3 de UTE ronda 0,09 USD/kWh sin cargos de potencia; en menor tensión es más cara
+
+presiones:
+  # Sin bomba de refuerzo, el crudo de la regeneración va en succión de la bomba de tiempo.
+  vacio_admisible_bar: 0.6           # supuesto: NPSH de una bomba de desplazamiento positivo con un líquido viscoso
+  perdida_succion_bar: 0.1           # supuesto: línea del tanque de nivel constante a la regeneración y a la bomba
+  diferencial_min_bar: 0.069         # 1 psi: pasteurizado sobre crudo en la regeneración [pmo_fda; odaHTST]
+  subida_salida_m: 0.30              # el pasteurizado sube 12 in sobre el crudo más alto [pmo_fda; odaHTST]
+  succion_con_refuerzo_bar: 0.1      # supuesto: presión que el refuerzo deja en la entrada de la bomba de tiempo
+  presion_max_bar: 6.0               # supuesto conservador para placas, juntas y bomba de tiempo
+
+# El equipo construido tiene que seguir cumpliendo con cada uno (de a uno), sin rediseñar.
+# Son los extremos de config/sensibilidad.yaml que tocan la regeneración y las propiedades,
+# y la reología medida por Atılgan. El calentamiento ya tiene su margen de agua.
+escenarios_robustez:
+  - {param: Rf_regen, valor: 1.5}
+  - {param: cp, valor: 1.1}
+  - {param: k, valor: 0.9}
+  - {param: reologia_YP, valor: atilgan2008_yema}
+  - {param: reologia_HP, valor: atilgan2008_huevo_entero}
+  - {param: reologia_CP, valor: atilgan2008_clara}
+
+decisiones:
+  refuerzo: [false, true]
+  dp_producto_bar: [1.0, 2.0]          # producto a presión (y el crudo, si hay refuerzo)
+  dp_agua_bar: [1.0, 1.5]
+  margen_diseno_C: [0.0, 0.2, 0.3, 0.5]
+  margen_regen_C: [0, 1, 2, 3, 5]
+  bypass_yema: [false, true]

@@ -4,13 +4,14 @@
     python correr.py config/mi_caso.yaml     # diseña con otra config (copia de base.yaml)
     python correr.py --validar               # reproduce el caso de Gut et al. (2003)
     python correr.py --sensibilidad          # tornado y puntos de quiebre (config/sensibilidad.yaml)
+    python correr.py --optimizar             # recorre las decisiones (config/optimizacion.yaml)
 """
 
 import argparse
 import sys
 from pathlib import Path
 
-from pasteurizador import __version__, config, reporte, sensibilidad
+from pasteurizador import __version__, config, optimizacion, reporte, sensibilidad
 from pasteurizador.pasteurizador import correr
 from pasteurizador.validacion import chequear_U_gut, tabla_chequeo_U, validar
 
@@ -48,6 +49,27 @@ def _sensibilidad(cfg, ruta_param: Path, salida: Path) -> int:
     return 0
 
 
+def _optimizar(cfg, ruta_op: Path, salida: Path) -> int:
+    op = optimizacion.cargar(ruta_op)
+    print(f"Pasteurizador v{__version__} · optimización ({ruta_op.name}); tarda ~30 s\n")
+    base = optimizacion.evaluar(cfg, op, optimizacion.Caso(True, cfg.dp_max_placas / 1e5,
+                                                            cfg.lim_agua / 1e5, 0.0, 0.0, False))
+    casos = optimizacion.recorrer(cfg, op)
+    ruta = optimizacion.escribir(casos, base, op, salida)
+    m = optimizacion.mejores(casos)
+    print(f"{len(casos)} combinaciones, {sum(c.factible for c in casos)} factibles\n")
+    for nombre, c in (("Base (con refuerzo)", base), ("Mejor sin refuerzo", m[False]),
+                      ("Mejor con refuerzo", m[True])):
+        if c is None:
+            print(f"  {nombre:22} ninguna factible")
+            continue
+        print(f"  {nombre:22} {c.placas_regen} + {c.placas_calent} = {c.placas} placas "
+              f"({c.arreglo}), yema por {'el bypass' if c.bypass_yema else 'la regeneración'}, "
+              f"margen {c.margen_real:.2f} °C, {c.inversion:,.0f} USD, {c.costo_anual:,.0f} USD/año")
+    print(f"\nReporte: {ruta}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Modelo paramétrico del pasteurizador")
     ap.add_argument("config", nargs="?", default=RAIZ / "config" / "base.yaml",
@@ -56,6 +78,8 @@ def main() -> int:
     ap.add_argument("--salida", default=RAIZ / "resultados", help="carpeta de resultados")
     ap.add_argument("--sensibilidad", nargs="?", const=RAIZ / "config" / "sensibilidad.yaml",
                     help="corre la sensibilidad con estos rangos (por defecto config/sensibilidad.yaml)")
+    ap.add_argument("--optimizar", nargs="?", const=RAIZ / "config" / "optimizacion.yaml",
+                    help="recorre las decisiones de diseño (por defecto config/optimizacion.yaml)")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # Git Bash en Windows no siempre usa UTF-8
 
@@ -84,6 +108,8 @@ def main() -> int:
 
     if args.sensibilidad:
         return _sensibilidad(cfg, Path(args.sensibilidad), Path(args.salida))
+    if args.optimizar:
+        return _optimizar(cfg, Path(args.optimizar), Path(args.salida))
 
     r = correr(cfg)
     ruta = reporte.escribir(r, args.salida, origen=ruta_cfg.name)

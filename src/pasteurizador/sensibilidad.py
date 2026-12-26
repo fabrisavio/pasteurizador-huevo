@@ -113,10 +113,11 @@ def _margenes(cfg: Config, verifs) -> tuple[float, float]:
         p = cfg.productos[v.clave]
         m_agua = min(m_agua, p.T_max_agua - v.T_agua_necesaria
                      if not math.isnan(v.T_agua_necesaria) else -math.inf)
-        for det in (v.det_regen, v.det_calent):
+        for det, lims in ((v.det_regen, (cfg.lim_crudo, cfg.dp_max_placas)),
+                          (v.det_calent, (cfg.dp_max_placas, cfg.lim_agua))):
             if det is not None:
-                for lado in (det.fria, det.caliente):
-                    m_dp = min(m_dp, (cfg.dp_max_placas - lado.dp) / 1e5)
+                for lado, lim in zip((det.fria, det.caliente), lims):
+                    m_dp = min(m_dp, (lim - lado.dp) / 1e5)
     return m_agua, m_dp
 
 

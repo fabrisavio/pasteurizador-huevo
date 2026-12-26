@@ -92,6 +92,15 @@ class Config:
     Rf_agua: float = 0.0          # m²·K/W, agua caliente
     pasos_candidatos: tuple[int, ...] = (1,)
     dp_max_placas: float = 1e5    # Pa, por sección y por corriente
+    # v1.4: límites propios por tipo de corriente (None: el general). El crudo de la
+    # regeneración va en succión de la bomba de tiempo; el agua, en su propio circuito.
+    dp_max_crudo: float | None = None
+    dp_max_agua: float | None = None
+    # v1.4: el calentamiento se diseña con el agua este margen por debajo de su tope
+    margen_agua: float = 0.0      # °C
+    # v1.4: la regeneración se diseña para que yema y clara salgan este margen por
+    # debajo de su T_salida (más área); la verificación sigue contra T_salida
+    margen_regen: float = 0.0     # °C
     Re_CIP_placas: float | None = None
     T_CIP: float = 70.0           # °C
     bastidor: Bastidor = field(default_factory=lambda: Bastidor())  # para el plano
@@ -99,6 +108,14 @@ class Config:
     # Línea directa del pasteurizador al atomizador: tiempo de espera (s). Solo informa
     # cuánto tratamiento térmico suma la línea; None si no se conoce.
     t_linea_secador: float | None = None
+
+    @property
+    def lim_crudo(self) -> float:
+        return self.dp_max_placas if self.dp_max_crudo is None else self.dp_max_crudo
+
+    @property
+    def lim_agua(self) -> float:
+        return self.dp_max_placas if self.dp_max_agua is None else self.dp_max_agua
 
     @property
     def con_correlacion(self) -> bool:
@@ -248,6 +265,9 @@ def cargar(ruta: str | Path) -> Config:
         Rf_agua=ens.get("agua_caliente", 0.0),
         pasos_candidatos=tuple(arr.get("pasos_candidatos", [1])),
         dp_max_placas=arr.get("dp_max_seccion_bar", 1.0) * 1e5,
+        dp_max_crudo=(arr["dp_max_crudo_bar"] * 1e5 if arr.get("dp_max_crudo_bar") is not None else None),
+        dp_max_agua=(arr["dp_max_agua_bar"] * 1e5 if arr.get("dp_max_agua_bar") is not None else None),
+        margen_agua=float(c["servicios"]["agua_caliente"].get("margen_tope_C", 0.0)),
         Re_CIP_placas=cip.get("Re_min_placas"),
         T_CIP=cip.get("T_C", 70.0),
         bastidor=Bastidor(

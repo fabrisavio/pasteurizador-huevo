@@ -169,11 +169,12 @@ def disenar_producto(p: Producto, cfg: Config, perdida_tubo: float,
     # y le entrega ese calor al crudo (frío), que sube por balance.
     # Es el mismo producto de los dos lados: con cp parecidos, el crudo sube
     # casi lo mismo que baja el pasteurizado.
-    if not p.bypass_regen and p.T_salida - p.T_entrada > ACERCAMIENTO_MIN_REGEN_C:
-        Q_regen = prod.C(T_op, p.T_salida) * (T_op - p.T_salida)
+    T_sal = p.T_salida - cfg.margen_regen
+    if not p.bypass_regen and T_sal - p.T_entrada > ACERCAMIENTO_MIN_REGEN_C:
+        Q_regen = prod.C(T_op, T_sal) * (T_op - T_sal)
         T_r = temperatura_por_balance(prod, p.T_entrada, Q_regen)
         regen, arr_r = _ajustar_canales(
-            lambda arr: disenar_seccion("regeneración", prod, prod, T_op, p.T_salida,
+            lambda arr: disenar_seccion("regeneración", prod, prod, T_op, T_sal,
                                         p.T_entrada, T_r, U_regen(cfg, p, arr)),
             pasos_regen, cfg)
     else:
@@ -183,7 +184,8 @@ def disenar_producto(p: Producto, cfg: Config, perdida_tubo: float,
     # Diseñar con el agua al tope da el área mínima; en operación, el
     # controlador la baja a lo que haga falta (paso 3).
     Q_cal = prod.C(T_r, T_calent_salida) * (T_calent_salida - T_r)
-    T_w_in, T_w_out = p.T_max_agua, p.T_max_agua - cfg.DT_agua
+    T_w_in = p.T_max_agua - cfg.margen_agua
+    T_w_out = T_w_in - cfg.DT_agua
     m_w = Q_cal / (pr.agua((T_w_in + T_w_out) / 2).cp * cfg.DT_agua)
     agua = Corriente("agua caliente", m_w, pr.agua)
     # cerrar el balance del agua con su cp exacto (Q negativo: el agua se enfría)
@@ -234,6 +236,9 @@ class OpcionArreglo:
     dp_max: float                 # Pa, el máximo admitido
     U: dict[str, float]           # W/(m²·K) de cada producto a sus T de diseño
     cubre: bool = True            # el área instalada alcanza para todos con este arreglo
+    # v1.4: lo que sobra (Pa) al lado más apretado, cada uno contra su propio límite
+    # (crudo, producto a presión, agua). None: se compara todo contra dp_max.
+    holgura: float | None = None
 
     @property
     def placas(self) -> int:
@@ -241,6 +246,8 @@ class OpcionArreglo:
 
     @property
     def factible(self) -> bool:
+        if self.holgura is not None:
+            return self.holgura >= -1e-6 * self.dp_max and self.cubre
         return max(self.dp.values()) <= self.dp_max and self.cubre
 
 
@@ -378,6 +385,7 @@ def _opcion(cfg: Config, seccion: str, pasos: int, disenos: dict[str, DisenoProd
     dp: dict[str, float] = {}
     U: dict[str, float] = {}
     A_pedida = 0.0
+    holgura = float("inf")
     for k, d in disenos.items():
         p = cfg.productos[k]
         if seccion == "regeneración":
@@ -386,16 +394,18 @@ def _opcion(cfg: Config, seccion: str, pasos: int, disenos: dict[str, DisenoProd
             sec = d.regen
             det = detalle_regen(cfg, p, arr, sec)
             dp[k] = max(det.caliente.dp, det.fria.dp)
+            holgura = min(holgura, cfg.lim_crudo - det.fria.dp, cfg.dp_max_placas - det.caliente.dp)
         else:
             sec = d.calent
             det = detalle_calent(cfg, p, m_agua, arr, sec)
             dp[k] = det.fria.dp
             dp["agua"] = max(dp.get("agua", 0.0), det.caliente.dp)
+            holgura = min(holgura, cfg.dp_max_placas - det.fria.dp, cfg.lim_agua - det.caliente.dp)
         U[k] = det.U
         # A·U = NTU·C_min no cambia con el arreglo: con otro U, el área es A·U/U_nuevo
         A_pedida = max(A_pedida, sec.A * sec.U / det.U)
     cubre = arr.placas * cfg.area_placa >= A_pedida * (1 - 1e-9)
-    return OpcionArreglo(seccion, arr, gobierna, dp, cfg.dp_max_placas, U, cubre)
+    return OpcionArreglo(seccion, arr, gobierna, dp, cfg.dp_max_placas, U, cubre, holgura)
 
 
 def _opcion_que_cumple(cfg: Config, seccion: str, pasos: int, disenos: dict[str, DisenoProducto],
@@ -404,12 +414,13 @@ def _opcion_que_cumple(cfg: Config, seccion: str, pasos: int, disenos: dict[str,
 
     Más canales en paralelo bajan la velocidad y el Δp (en laminar, casi en
     proporción). También bajan el U, pero suman área: se sigue hasta que cumplan
-    el Δp y el área, o hasta triplicar los canales (después no vale la pena).
+    el Δp y el área, o hasta 8 veces los canales mínimos (guardia; con el crudo
+    en succión, v1.4, la yema llega a pedir 4 veces).
     """
     op = _opcion(cfg, seccion, pasos, disenos, m_agua)
     N0 = op.arreglo.canales
     N = N0
-    while not op.factible and N < 3 * N0 + 2:
+    while not op.factible and N < 8 * N0 + 2:
         N += 1
         op = _opcion(cfg, seccion, pasos, disenos, m_agua, N)
     return op if op.factible else _opcion(cfg, seccion, pasos, disenos, m_agua)
@@ -630,9 +641,11 @@ def _revisar_placas(p: Producto, cfg: Config, T_in: float, det_r, det_c,
     if det_c is not None:
         lados += [("calentamiento, producto", det_c.fria), ("calentamiento, agua", det_c.caliente)]
     for nombre, c in lados:
-        if c.dp > cfg.dp_max_placas * (1 + 1e-6):
+        lim = (cfg.lim_crudo if nombre == "regeneración, lado frío"
+               else cfg.lim_agua if nombre == "calentamiento, agua" else cfg.dp_max_placas)
+        if c.dp > lim * (1 + 1e-6):
             alertas.append(f"{p.clave} (entrada {T_in:.1f} °C): Δp en {nombre} "
-                           f"{c.dp/1e5:.2f} bar, sobre {cfg.dp_max_placas/1e5:.1f} bar")
+                           f"{c.dp/1e5:.2f} bar, sobre {lim/1e5:.2f} bar")
     Re_min, Re_max = pl.RANGO_RE[cfg.correlacion]
     for nombre, c in lados:
         if not Re_min <= c.Re <= Re_max:
