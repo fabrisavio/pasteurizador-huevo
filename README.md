@@ -168,3 +168,5 @@ Las claves entre corchetes en `config/base.yaml` remiten a `docs/fuentes.bib`. L
 ---
 
 Proyecto Industrial de Ingeniería Química, Facultad de Ingeniería, Udelar (2026): *Producción de huevo en polvo y valorización de la cáscara*.
+
+El código y la redacción se desarrollaron con asistencia de Claude (Anthropic). Las decisiones de diseño, los supuestos y la revisión de los resultados son del autor, junto con el grupo del proyecto y sus tutores.
