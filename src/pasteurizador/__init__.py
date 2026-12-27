@@ -1,3 +1,3 @@
 """Modelo paramétrico de diseño de un pasteurizador de placas para ovoproductos."""
 
-__version__ = "1.4.0"
+__version__ = "2.0.0"

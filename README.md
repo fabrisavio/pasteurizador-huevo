@@ -98,6 +98,42 @@ Cada corrida del modelo tarda ~0,1 s: el tornado y los quiebres salen en unos 2 
 
 **Lo que cambia si se adopta C** (no está en el informe del proyecto): el agua caliente pasa de 9,1 a 11,5 m³/h y el pico de vapor de 77 a 99 kg/h, porque ahora el que más calor pide es la yema. La yema llega al secador a 61,6 °C en vez de 42,5, y eso hay que acordarlo con el diseño del secador. El calor del pasteurizador sube 3,6 MWh/año, que el secador deja de poner.
 
+## Letalidad de todo el recorrido (v2)
+
+Hasta v1.4, cada sección de placas era una caja: se conocían sus temperaturas de entrada y salida, y la letalidad se contaba solo en el tubo, a la T legal. La v2 sigue a la partícula más rápida por todo el recorrido: regeneración, calentamiento, tubo, regeneración del lado pasteurizado y línea al secador. En cada punto usa la T real del producto.
+
+- **Perfil en las placas.** En contracorriente, con U y cp constantes en la sección, la diferencia de T entre las corrientes varía exponencialmente a lo largo de la placa. Es la misma ecuación de la que sale ε-NTU, así que el perfil reproduce exactamente las T de entrada y salida de cada sección.
+- **Tiempo en el canal.** La partícula más rápida va a (2n+1)/(n+1) veces la velocidad media: 1,5 si el producto es newtoniano.
+- **Superficie.** La T de la superficie que toca el producto es la del producto más la caída en su película, U·ΔT/h.
+
+![Recorrido de la partícula más rápida](docs/img/recorrido.png)
+
+| Producto | Legal (tubo a T legal) | Calentamiento | Tubo con su T real | Regeneración y línea | Total |
+|---|---|---|---|---|---|
+| Huevo entero | 4,0 log | +0,3 | 6,1 | +1,0 | **7,4 log** |
+| Yema | 2,2 log | +0,1 | 2,9 | +0,0 | **3,0 log** |
+| Clara | 5,8 log | +0,6 | 9,3 | +0,0 | **9,9 log** |
+
+**La letalidad extra no viene de las placas, viene del tubo.** El tubo trabaja más caliente que la T legal por dos razones: el margen de control (0,5 °C) y la pérdida que el calentamiento compensa por adelantado (0,66–0,75 °C). Para el huevo entero, con z = 4,84 °C, eso multiplica por 1,5 lo que hace el tubo: de 4,0 a 6,1 log. Las placas suman entre 0,1 y 0,6 log, porque la partícula pasa 24–48 s en el calentamiento y solo el último tramo está caliente.
+
+**La línea al secador pesa donde no se enfría.** El huevo entero va por el bypass y llega caliente, así que los 2 min de línea le suman 1 log. A la yema y a la clara, que se enfrían en la regeneración, casi nada. Con la yema por el bypass (el caso C de la optimización), la línea le sumaría 0,7 log.
+
+**La yema no llega a 5 log en la partícula más rápida ni contando todo.** Su z es alto (7,31 °C), así que estar un grado arriba de la T legal le rinde poco, y el par legal le da 2,2 log a esa partícula. El diseño se apoya en el par temperatura–tiempo de la norma, como ya avisaba el modelo. Esta conclusión depende del D y del z que derivamos de FSIS.
+
+**Espesamiento.**
+
+| Producto | Empieza a espesar | T máx. del producto | Superficie máx. en el calentamiento | Tiempo por encima |
+|---|---|---|---|---|
+| Huevo entero | 56 °C | 61,2 °C | 61,4 °C | 12,3 min |
+| Clara | 56,7 °C | 57,9 °C | 57,9 °C | 10,3 min |
+| Yema | 65 °C | 62,2 °C | 62,9 °C | 0 |
+
+- **El punto más caliente** es la salida del calentamiento y la entrada del tubo. La salida del tubo es la parte más fría, porque el tubo pierde calor.
+- **El huevo entero** pasa unos 5 °C por encima de donde empieza a espesar, pero es inevitable: su propia T legal (60 °C) ya está arriba. Por eso importa el Δp del tubo.
+- **La clara** es la que menos margen tiene. Su T legal coincide con la de espesamiento, así que lo que la lleva por encima son justamente el margen de control y la compensación de la pérdida: los mismos 1,2 °C que le dan la letalidad extra. En la clara, inocuidad y calidad tiran para lados opuestos.
+
+La norma solo acredita el tubo, con su sensor y su válvula de desvío, así que nada de esto achica el equipo. Lo que mide es cuánto margen real de inocuidad queda por encima del mínimo legal y dónde se calienta de más el producto. En la misma línea, Michalski et al. (1999) midieron más de 9 D en un pasteurizador de placas piloto para productos en los que las curvas de laboratorio anticipaban menos.
+
 ## Cómo correrlo
 
 Requiere Python 3.10 o superior.
@@ -107,8 +143,8 @@ python -m venv .venv
 source .venv/Scripts/activate     # Windows (Git Bash). En Mac/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
 
-pytest                            # 127 tests, incluida la validación
-python correr.py                  # diseña con config/base.yaml → resultados/reporte.md
+pytest                            # 132 tests, incluida la validación
+python correr.py                  # diseña con config/base.yaml → resultados/reporte.md y recorrido.md
 python correr.py --validar        # compara con Gut et al. (2003)
 python correr.py --sensibilidad   # tornado y quiebres → resultados/sensibilidad.md y tornado.png
 python correr.py --optimizar      # recorre las decisiones (~30 s) → resultados/optimizacion.md
@@ -141,6 +177,7 @@ src/pasteurizador/
   placas.py                 placa chevron: h (Kumar, Martin), Δp de canales y puertos, U, caudal de CIP
   pasteurizador.py          las dos pasadas: diseño por producto, equipo único, verificación
   validacion.py             encadena las secciones del caso de Gut
+  perfil.py                 v2: perfil axial en las placas y letalidad de todo el recorrido
   sensibilidad.py           tornado (rediseño) y puntos de quiebre (equipo construido)
   presiones.py              escalera de presiones: vacío en la bomba de tiempo y pasteurizado sobre crudo (PMO)
   optimizacion.py           recorre las decisiones y elige el menor costo anual que cumple y aguanta
@@ -148,6 +185,7 @@ src/pasteurizador/
 tests/                      balances, límites físicos, validación, sensibilidad, optimización
 docs/
   img/tornado.png           figura de la sensibilidad
+  img/recorrido.png         figura de la v2
   pseudocodigo.md           el diseño del modelo, paso a paso
   justificacion_clara.tex   por qué la clara va a pH 9,3 con soda, listo para el informe
   fuentes.bib               todas las fuentes, listas para LaTeX
@@ -168,7 +206,7 @@ correr.py                   punto de entrada
 | v1.2 | Bypass de la regeneración por producto (huevo entero), objetivos de 50 °C para yema y clara, tratamiento que suma la línea al secador, canales extra por paso cuando el Δp no da | Hecho (1.2.0) |
 | v1.3 | Sensibilidad: tornado de 10 supuestos con rangos de literatura, puntos de quiebre del equipo construido, reología de Atılgan como alternativa, multiplicadores de propiedades en la config | Hecho (1.3.0) |
 | v1.4 | Optimización del costo anual: Δp por tipo de corriente, escalera de presiones (PMO), margen de agua y de regeneración, escenarios de robustez, bomba de refuerzo y bypass de la yema | Hecho (1.4.0) |
-| v2 | Perfil axial en las placas y letalidad acumulada (F) de placas más tubo | — |
+| v2 | Perfil axial en las placas, T de superficie y letalidad acumulada de la partícula más rápida en todo el recorrido (placas, tubo con su T real y línea) | Hecho (2.0.0) |
 | Después | Sensibilidad global (Sobol) y Monte Carlo, si la optimización lo pide | — |
 
 ## Supuestos y límites
@@ -188,7 +226,7 @@ correr.py                   punto de entrada
 - **Línea al secador:** directa, 2 min de espera (supuesto, a confirmar con el diseño del secador). Lo que suma se mide con la z de la Salmonella de cada producto como sustituto del daño de calidad: no hay cinética de pérdida de funcionalidad.
 - **Bypass:** del lado crudo; el pasteurizado pasa por la regeneración sin nada del otro lado (no se modela su pequeña pérdida ahí). Cada recorrido necesita su verificación de tiempo de retención y su CIP.
 - **Δp del tubo con factor 1,4:** cubre la mayor diferencia de K de la yema entre la ecuación y la tabla de Gut et al. (2003).
-- **Letalidad solo en el tubo.** Las placas también matan; Gut encontró que suben el F de 3,5 a 5,5 min. Eso entra en v2.
+- **Letalidad (v2):** U y cp constantes en cada sección para el perfil; en los canales, la partícula más rápida como entre placas paralelas (el chevron mezcla: es el lado seguro); en el tubo, la T baja lineal con el largo; las conexiones entre secciones no se cuentan. La norma acredita solo el tubo a la T legal.
 - **Reologías extrapoladas** a la temperatura de retención en los tres productos. El reporte lo avisa.
 - **Espesamiento:** huevo entero (desde 56 °C) y clara a pH 9 (desde 56,7 °C) pasan por el tubo arriba de la T donde empiezan a espesar. Las reologías medidas no llegan ahí: el Δp real del tubo puede ser algo mayor. El reporte lo avisa.
 - **Clara a pH 9,3:** la forma de la viscosidad con T es la de Scalzo para clara a pH 7; se supone igual a pH 9,3. El sodio de la soda (~0,4 g/kg) no se agrega a la composición de Choi–Okos.
@@ -198,7 +236,7 @@ correr.py                   punto de entrada
 
 ## Fuentes
 
-Las claves entre corchetes en `config/base.yaml` remiten a `docs/fuentes.bib`. Las principales: FSIS (2026) y el Reglamento Bromatológico Nacional para los pares T–t; Choi y Okos (1986) para propiedades térmicas; Kumar (1984) vía Kakaç et al. (2012) y Martin (1996) para las placas, con Delplace y Leuliet (1995) vía Gut et al. (2003) para los fluidos ley de potencia; Galiński et al. (2025) para el Δp de puertos y el CIP; Gut et al. (2003), León Munguía, Thapon y Scalzo et al. (1970) para reología, con Atılgan y Unluturk (2008) como alternativa en la sensibilidad; Metzner y Reed (1955) para el tubo; Ruthven (1971), Trivedi y Vasudeva (1974) y Gutierrez et al. (2010) para la partícula más rápida en la hélice; Hooper (1981) para las curvas y el catálogo DIN de Alfa Laval para sus radios; la PMO de la FDA (ítem 16p) y la guía HTST de Oregon para la presión en la regeneración; Zoro para el precio de la placa; FSIS (2026, Tabla III.A) y el manual AEB para la clara a pH 9,3; Health Canada (2013), 21 CFR 184.1763 y el Codex GSFA para la soda como regulador de pH; CFIA para la operación del tubo de retención (bomba de tiempo, válvula de desvío, aislación desmontable, subida de 2 %).
+Las claves entre corchetes en `config/base.yaml` remiten a `docs/fuentes.bib`. Las principales: FSIS (2026) y el Reglamento Bromatológico Nacional para los pares T–t; Choi y Okos (1986) para propiedades térmicas; Kumar (1984) vía Kakaç et al. (2012) y Martin (1996) para las placas, con Delplace y Leuliet (1995) vía Gut et al. (2003) para los fluidos ley de potencia; Galiński et al. (2025) para el Δp de puertos y el CIP; Gut et al. (2003), León Munguía, Thapon y Scalzo et al. (1970) para reología, con Atılgan y Unluturk (2008) como alternativa en la sensibilidad; Metzner y Reed (1955) para el tubo; Ruthven (1971), Trivedi y Vasudeva (1974) y Gutierrez et al. (2010) para la partícula más rápida en la hélice; Hooper (1981) para las curvas y el catálogo DIN de Alfa Laval para sus radios; la PMO de la FDA (ítem 16p) y la guía HTST de Oregon para la presión en la regeneración; Michalski et al. (1999) para la letalidad de un pasteurizador de placas real; Zoro para el precio de la placa; FSIS (2026, Tabla III.A) y el manual AEB para la clara a pH 9,3; Health Canada (2013), 21 CFR 184.1763 y el Codex GSFA para la soda como regulador de pH; CFIA para la operación del tubo de retención (bomba de tiempo, válvula de desvío, aislación desmontable, subida de 2 %).
 
 ---
 

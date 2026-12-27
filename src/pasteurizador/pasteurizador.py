@@ -736,9 +736,9 @@ def correr(cfg: Config) -> Resultado:
         r = eq.tubo.elegido.productos[p.clave]
         if r.logs_min < cfg.logs_objetivo:
             avisos.append(
-                f"{p.clave}: la partícula más rápida logra {r.logs_min:.1f} log en el tubo "
-                f"(objetivo {cfg.logs_objetivo:.0f}); el diseño se apoya en el par T–t "
-                "normativo y la letalidad de las placas entra en v2"
+                f"{p.clave}: la partícula más rápida logra {r.logs_min:.1f} log en el tubo a la T "
+                f"legal (objetivo {cfg.logs_objetivo:.0f}); el diseño se apoya en el par T–t "
+                "normativo. Con la T real y todo el recorrido: recorrido.md (v2)"
             )
     if eq.Q_CIP_placas:
         sec = max(eq.Q_CIP_placas, key=eq.Q_CIP_placas.get)

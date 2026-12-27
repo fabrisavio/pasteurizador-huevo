@@ -11,7 +11,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from pasteurizador import __version__, config, optimizacion, reporte, sensibilidad
+from pasteurizador import __version__, config, optimizacion, perfil, reporte, sensibilidad
 from pasteurizador.pasteurizador import correr
 from pasteurizador.validacion import chequear_U_gut, tabla_chequeo_U, validar
 
@@ -164,6 +164,16 @@ def main() -> int:
               f"{v.T_salida:>8.1f} {v.T_agua_necesaria:>6.1f} {v.Q_calent_kW:>5.1f} kW "
               f"{x.t_rapida_min:>5.2f} min")
     print("  regen: sale de la regeneración · tubo: entra→sale (T legal + margen) · agua: T de entrada del agua caliente")
+
+    # v2: la partícula más rápida en todo el recorrido, con la T real en cada punto
+    rcs = perfil.recorridos(cfg, r)
+    ruta_rc = perfil.escribir(cfg, rcs, args.salida)
+    print("\nLETALIDAD (log de Salmonella, partícula más rápida; la norma acredita solo el tubo a la T legal)")
+    for k, rc in rcs.items():
+        tramos = " · ".join(f"{tr.nombre.split(',')[0]} {tr.F / rc.D_ref:+.2f}"
+                            for tr in rc.tramos if tr.F / rc.D_ref >= 0.005)
+        print(f"  {k:4}legal {rc.logs_legal:4.1f} → recorrido {rc.logs:4.1f}   ({tramos})")
+    print(f"  detalle y figura: {ruta_rc}")
 
     estado = "cumple" if r.cumple else f"{len(r.alertas)} ALERTAS"
     print(f"\n{estado} · {len(r.avisos)} avisos · reporte completo en {ruta}")
