@@ -130,7 +130,7 @@ Hasta v1.4, cada sección de placas era una caja: se conocían sus temperaturas 
 
 - **El punto más caliente** es la salida del calentamiento y la entrada del tubo. La salida del tubo es la parte más fría, porque el tubo pierde calor.
 - **El huevo entero** pasa unos 5 °C por encima de donde empieza a espesar, pero es inevitable: su propia T legal (60 °C) ya está arriba. Por eso importa el Δp del tubo.
-- **La clara** es la que menos margen tiene. Su T legal coincide con la de espesamiento, así que lo que la lleva por encima son justamente el margen de control y la compensación de la pérdida: los mismos 1,2 °C que le dan la letalidad extra. En la clara, inocuidad y calidad tiran para lados opuestos.
+- **La clara** es la que menos margen tiene. A pH 9,3 empieza a espesar entre 56,7 y 57,2 °C, justo donde está su T legal: el pH alto deja bajar la temperatura porque la Salmonella resiste menos, pero no sube el espesamiento. Lo que la lleva por encima son el margen de control y la compensación de la pérdida, los mismos 1,2 °C que le dan la letalidad extra. Queda dentro de lo que reportan equipos comerciales (57 °C × 4 min y 58 °C × 7,5 min sin cambios de viscosidad), pero sin margen. En la clara, inocuidad y calidad tiran para lados opuestos.
 
 La norma solo acredita el tubo, con su sensor y su válvula de desvío, así que nada de esto achica el equipo. Lo que mide es cuánto margen real de inocuidad queda por encima del mínimo legal y dónde se calienta de más el producto. En la misma línea, Michalski et al. (1999) midieron más de 9 D en un pasteurizador de placas piloto para productos en los que las curvas de laboratorio anticipaban menos.
 
@@ -207,7 +207,6 @@ correr.py                   punto de entrada
 | v1.3 | Sensibilidad: tornado de 10 supuestos con rangos de literatura, puntos de quiebre del equipo construido, reología de Atılgan como alternativa, multiplicadores de propiedades en la config | Hecho (1.3.0) |
 | v1.4 | Optimización del costo anual: Δp por tipo de corriente, escalera de presiones (PMO), margen de agua y de regeneración, escenarios de robustez, bomba de refuerzo y bypass de la yema | Hecho (1.4.0) |
 | v2 | Perfil axial en las placas, T de superficie y letalidad acumulada de la partícula más rápida en todo el recorrido (placas, tubo con su T real y línea) | Hecho (2.0.0) |
-| Después | Sensibilidad global (Sobol) y Monte Carlo, si la optimización lo pide | — |
 
 ## Supuestos y límites
 

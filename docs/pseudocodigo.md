@@ -331,8 +331,9 @@ caso Gut dentro de tolerancia
 | v1 | Correlaciones de h y f, los tres productos, diseño + verificación, tubo con Metzner–Reed, CIP |
 | v1.1 | Tubo en horquillas con subida mínima, curvas por Hooper, coquilla con o sin curvas, dimensiones para el plano |
 | v1.2 | Bypass de la regeneración por producto, objetivos de 50 °C, tratamiento de la línea al secador |
-| v2 | Perfil axial en las placas (ODE) y letalidad acumulada (F), energía anual |
-| después | Sensibilidad (tornado → Sobol), optimización, Monte Carlo |
+| v1.3 | Sensibilidad: tornado con rangos de literatura y puntos de quiebre del equipo construido |
+| v1.4 | Optimización del costo anual con escalera de presiones (PMO) y escenarios de robustez |
+| v2 | Perfil axial en las placas (solución analítica de contracorriente) y letalidad acumulada de la partícula más rápida en todo el recorrido |
 
 ---
 
